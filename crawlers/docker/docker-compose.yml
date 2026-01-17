@@ -1,0 +1,19 @@
+version: "3.9"
+
+services:
+  postgres:
+    build:
+      context: ./postgres
+    container_name: cloutnest-postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: cloutnest_creators
+      POSTGRES_USER: cloutnest
+      POSTGRES_PASSWORD: cloutnest_password
+    restart: unless-stopped
+
+volumes:
+  pg_data:

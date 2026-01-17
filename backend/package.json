@@ -6,6 +6,7 @@
     "test": "tests"
   },
   "scripts": {
+    "worker": "nodemon --watch src --exec ts-node src/instagram/queue/workers/instagramDmWorker.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -13,25 +14,34 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@aws-sdk/client-ses": "^3.965.0",
+    "@aws-sdk/client-sesv2": "^3.971.0",
     "@prisma/adapter-pg": "^7.1.0",
-    "@prisma/client": "^7.1.0",
+    "@prisma/client": "^7.2.0",
     "axios": "^1.13.2",
-    "bullmq": "^5.63.0",
+    "bullmq": "^5.66.0",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
+    "csv-parser": "^3.2.0",
     "dayjs": "^1.11.19",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
+    "fast-levenshtein": "^3.0.0",
+    "google-auth-library": "^10.5.0",
     "google-trends-api": "^4.9.2",
     "googleapis": "^165.0.0",
+    "ioredis": "^5.8.2",
     "jsonwebtoken": "^9.0.3",
+    "multer": "^2.0.2",
     "node-fetch": "^3.3.2",
     "pg": "^8.16.3",
-    "prisma": "^7.1.0"
+    "prisma": "^7.2.0"
   },
   "devDependencies": {
     "@types/axios": "^0.9.36",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.5",
+    "@types/multer": "^2.0.0",
     "@types/node": "^24.10.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"

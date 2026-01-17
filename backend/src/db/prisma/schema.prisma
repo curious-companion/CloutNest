@@ -1,8 +1,0 @@
-model Trend {
-  id          String   @id @default(cuid())
-  keyword     String
-  region      String
-  timeseries  Json
-  related     Json
-  createdAt   DateTime @default(now())
-}
