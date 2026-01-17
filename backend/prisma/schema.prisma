@@ -1,0 +1,73 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id        String              @id @default(cuid())
+  email     String              @unique
+  name      String?
+  // ... other fields
+
+  instagramAccounts InstagramAccount[]
+  automations       Automation[]
+}
+
+model InstagramAccount {
+  id             String      @id @default(cuid())
+  user           User        @relation(fields: [userId], references: [id])
+  userId         String
+  igUserId       String      // IG business user ID
+  igUsername     String
+  pageId         String      // Facebook Page ID linked to IG account
+  accessToken    String      // Page access token with messaging perms
+  tokenExpiresAt DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  automations    Automation[]
+}
+
+model Automation {
+  id                 String             @id @default(cuid())
+  user               User               @relation(fields: [userId], references: [id])
+  userId             String
+
+  instagramAccount   InstagramAccount   @relation(fields: [instagramAccountId], references: [id])
+  instagramAccountId String
+
+  name               String
+  // null = all posts, otherwise specific media ID
+  targetPostId       String?
+  triggerType        AutomationTriggerType // 'KEYWORD' or 'ALL'
+  triggerKeywords    String[]             // only used if KEYWORD
+  dmTemplate         String               // "Hey {username}, here is your link: {url}"
+  isActive           Boolean              @default(true)
+
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  logs               CommentLog[]
+}
+
+model CommentLog {
+  id              String          @id @default(cuid())
+  automation      Automation      @relation(fields: [automationId], references: [id])
+  automationId    String
+
+  igCommentId     String
+  commenterIgId   String?
+  commenterHandle String?
+  matchedKeyword  String?
+  dmSent          Boolean         @default(false)
+  errorMessage    String?
+  createdAt       DateTime        @default(now())
+}
+
+enum AutomationTriggerType {
+  ALL
+  KEYWORD
+}
