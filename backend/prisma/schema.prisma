@@ -6,15 +6,398 @@ generator client {
   provider = "prisma-client-js"
 }
 
+
+
 model User {
   id        String              @id @default(cuid())
   email     String              @unique
   name      String?
   // ... other fields
 
+  //Instagram
   instagramAccounts InstagramAccount[]
   automations       Automation[]
+
+  //Email
+  emailAccounts     EmailAccount[]
+  contacts          Contact[]
+  campaigns         Campaign[]
+  broadcasts        Broadcast[]
+  emailDomains      EmailDomain[]
+  contactGroups     ContactGroup[]
 }
+
+model EmailAccount {
+  id          String   @id @default(cuid())
+  userId      String
+  
+  provider    EmailProvider   // "SES"
+  senderType  SenderType
+
+  fromEmail   String
+  fromName    String?
+
+  accessToken String?
+  refreshToken String?
+  tokenExpiresAt DateTime?
+
+  isVerified  Boolean  @default(false)
+  isActive   Boolean  @default(true)
+
+  dailyLimit  Int      @default(50)
+  warmUpLimit Int      @default(10)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  emailDomainId String?
+  emailDomain   EmailDomain? @relation(fields: [emailDomainId], references: [id])
+
+  user        User     @relation(fields: [userId], references: [id])
+  campaigns   Campaign[]
+  broadcasts  Broadcast[]
+}
+
+enum SenderType {
+  GMAIL_OAUTH
+  SES_CUSTOM_DOMAIN
+}
+
+model EmailDomain {
+  id            String   @id @default(cuid())
+  userId        String
+  domain        String   @unique
+
+  provider      EmailProvider   // "SES"
+  verified      Boolean  @default(false)
+  dkimEnabled   Boolean  @default(false)
+
+  mailFromDomain String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id])
+  emailAccounts EmailAccount[]
+}
+
+
+
+model EmailAccountDailyUsage {
+  id             String   @id @default(cuid())
+  emailAccountId String
+  date           DateTime // YYYY-MM-DD (normalized)
+
+  sentCount      Int      @default(0)
+  bounceCount    Int      @default(0)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([emailAccountId, date])
+  @@index([emailAccountId, date])
+}
+
+
+enum EmailProvider {
+  GMAIL
+  SES
+}
+
+
+model Contact {
+  id               String        @id @default(cuid())
+  userId           String
+  email            String
+  name             String
+  attributes       Json          // { role: "Student", state: "DL" }
+
+  status           ContactStatus @default(ACTIVE)
+  unsubscribeToken String?       @unique
+
+  createdAt        DateTime      @default(now())
+
+  user             User               @relation(fields: [userId], references: [id])
+  recipients       CampaignRecipient[]
+  broadcastRecipients BroadcastRecipient[]
+  groups           ContactGroupMember[]
+
+  @@unique([userId, email])
+  @@index([userId])
+  @@index([status])
+}
+
+enum ContactStatus {
+  ACTIVE
+  UNSUBSCRIBED
+  BOUNCED
+  COMPLAINED
+}
+
+model ContactGroup {
+  id        String      @id @default(cuid())
+  userId    String
+  name      String
+  type      GroupType
+  filters   Json?
+
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  members   ContactGroupMember[]
+
+  @@index([userId])
+  @@index([type])
+}
+
+enum GroupType {
+  STATIC
+  DYNAMIC
+}
+
+model ContactGroupMember {
+  id        String   @id @default(cuid())
+  groupId   String
+  contactId String
+  addedAt   DateTime @default(now())
+
+  group     ContactGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, contactId])
+  @@index([groupId])
+  @@index([contactId])
+}
+
+
+model Broadcast {
+  id              String   @id @default(cuid())
+  userId          String
+  emailAccountId  String
+
+  name            String
+  subject         String
+  body            String   // HTML
+
+  status          BroadcastStatus
+  scheduledAt     DateTime?
+  sentAt          DateTime?
+  groupIds        String[]        @default([])
+
+  totalRecipients Int      @default(0)
+  sentCount       Int      @default(0)
+  failedCount     Int      @default(0)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id])
+  emailAccount    EmailAccount @relation(fields: [emailAccountId], references: [id])
+  recipients      BroadcastRecipient[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model BroadcastRecipient {
+  id            String   @id @default(cuid())
+  broadcastId   String
+  contactId     String
+
+  state         BroadcastRecipientState
+  sentAt        DateTime?
+  error         String?
+
+  openedAt      DateTime?
+  clickedAt     DateTime?
+
+  createdAt     DateTime @default(now())
+
+  broadcast     Broadcast @relation(fields: [broadcastId], references: [id])
+  contact       Contact   @relation(fields: [contactId], references: [id])
+
+  @@unique([broadcastId, contactId])
+  @@index([state])
+}
+
+enum BroadcastStatus {
+  DRAFT
+  QUEUED
+  SENDING
+  COMPLETED
+}
+
+enum BroadcastRecipientState {
+  PENDING
+  SENT
+  FAILED
+}
+
+
+model Campaign {
+  id                 String   @id @default(cuid())
+  userId             String
+  emailAccountId     String
+
+  name               String
+  status             CampaignStatus  // draft | active | paused | completed
+  scheduledAt        DateTime?
+  groupIds           String[]        @default([])
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  //Relations
+  user               User          @relation(fields: [userId], references: [id])
+  emailAccount       EmailAccount  @relation(fields: [emailAccountId], references: [id])
+
+  steps             CampaignStep[]
+  recipients        CampaignRecipient[]
+
+  stats             CampaignStats?
+
+  @@index([userId])
+  @@index([status])
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+model CampaignStats {
+  id            String   @id @default(cuid())
+  campaignId    String
+
+  campaign      Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  sentCount     Int      @default(0)
+  openCount     Int      @default(0)
+  clickCount    Int      @default(0)
+  replyCount    Int      @default(0)
+  stoppedCount  Int      @default(0)
+  bounceCount   Int      @default(0)
+
+  lastUpdatedAt DateTime @updatedAt
+
+  @@unique([campaignId])
+}
+
+model UserDailyStats {
+  id          String   @id @default(cuid())
+  userId      String
+  date        DateTime
+
+  sentCount   Int      @default(0)
+  openCount   Int      @default(0)
+  clickCount  Int      @default(0)
+  replyCount  Int      @default(0)
+
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+
+
+model CampaignStep {
+  id            String   @id @default(cuid())
+  campaignId    String
+
+  stepOrder    Int
+  subject       String
+  body          String   // HTML content
+
+  delayHours    Int      @default(0) // Delay after previous step
+
+  trackOpens    Boolean  @default(false)
+  trackClicks   Boolean  @default(false)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  campaign      Campaign @relation(fields: [campaignId], references: [id])
+
+  @@index([campaignId])
+}
+
+model CampaignRecipient {
+  id            String   @id @default(cuid())
+  campaignId    String
+  contactId     String
+
+  state         RecipientState
+  errorMessage  String?        // error message if send failed
+  lastSentAt    DateTime?
+  nextEligibleAt DateTime?
+  stoppedAt      DateTime?
+
+  openedAt      DateTime?
+  clickedAt     DateTime?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  campaign      Campaign @relation(fields: [campaignId], references: [id])
+  contact       Contact  @relation(fields: [contactId], references: [id])
+
+  @@unique([campaignId, contactId])
+  @@index([state, nextEligibleAt])
+  @@index([campaignId])
+
+}
+
+enum RecipientState {
+  PENDING
+  SENT
+  OPENED
+  CLICKED
+  STOPPED
+}
+
+model EmailEvent {
+  id            String   @id @default(cuid())
+  recipientId   String
+  eventType     EmailEventType
+  meta          Json?
+  createdAt     DateTime @default(now())
+
+  @@index([recipientId])
+}
+
+enum EmailEventType {
+  SENT
+  OPENED
+  CLICKED
+  REPLIED
+  BOUNCED
+}
+
+model Suppression {
+  id             String   @id @default(cuid())
+  senderEmail    String
+  recipientEmail String
+  source         SuppressionSource
+  createdAt      DateTime @default(now())
+
+  @@unique([senderEmail, recipientEmail])
+}
+
+enum SuppressionSource {
+  LINK
+  REPLY
+  MANUAL
+  BOUNCE
+  COMPLAINT
+}
+
+
+
+
 
 model InstagramAccount {
   id             String      @id @default(cuid())
@@ -38,8 +421,6 @@ model Automation {
 
   instagramAccount   InstagramAccount   @relation(fields: [instagramAccountId], references: [id])
   instagramAccountId String
-
-  name               String
   // null = all posts, otherwise specific media ID
   targetPostId       String?
   triggerType        AutomationTriggerType // 'KEYWORD' or 'ALL'
@@ -67,7 +448,122 @@ model CommentLog {
   createdAt       DateTime        @default(now())
 }
 
+
+model DMLog {
+  id                 String   @id @default(cuid())
+
+  automationId       String
+  instagramAccountId String
+  postId             String
+  commenterIgId      String
+
+  messageText        String
+  status             DMStatus
+  attempt            Int
+
+  error              String?
+  createdAt          DateTime @default(now())
+}
+
+enum DMStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+
+model WebhookEvent {
+  id            String   @id @default(cuid())
+  provider      String   // "INSTAGRAM"
+  eventId       String   // comment_id or webhook event ID
+  processed     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@unique([provider, eventId])
+}
+
+model AutomationLog {
+  id             String   @id @default(cuid())
+  automationId   String
+  externalUserId String
+  postId         String
+  createdAt      DateTime @default(now())
+
+  @@unique([automationId, externalUserId, postId])
+}
+
+
+
 enum AutomationTriggerType {
   ALL
   KEYWORD
+}
+
+model CampaignStepLog {
+  id          String    @id @default(cuid())
+  campaignId  String
+  contactId   String
+  stepOrder   Int
+  sentAt      DateTime  @default(now())
+  openedAt    DateTime?
+  clickedAt   DateTime?
+
+  @@unique([campaignId, contactId, stepOrder])
+  @@index([campaignId, contactId])
+}
+
+model SeedEmail {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  provider      String
+  password      String?
+  accessToken   String?
+  refreshToken  String?
+  imapHost      String?
+  imapPort      Int      @default(993)
+  isActive      Boolean  @default(true)
+  dailyLimit    Int      @default(10)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  logs          SeedEmailLog[]
+  dailyUsage    SeedEmailDailyUsage[]
+}
+
+model SeedEmailLog {
+  id              String    @id @default(cuid())
+  seedEmailId     String
+  userId          String
+  campaignId      String?
+  broadcastId     String?
+  messageId       String?
+  subject         String?
+  from            String?
+  receivedAt      DateTime  @default(now())
+  landedIn        String?
+  markedNotSpamAt DateTime?
+  repliedAt       DateTime?
+  starredAt       DateTime?
+  replyText       String?
+  error           String?
+  createdAt       DateTime  @default(now())
+
+  seedEmail       SeedEmail @relation(fields: [seedEmailId], references: [id], onDelete: Cascade)
+
+  @@index([seedEmailId])
+  @@index([userId])
+  @@index([receivedAt])
+}
+
+model SeedEmailDailyUsage {
+  id            String   @id @default(cuid())
+  seedEmailId   String
+  date          DateTime
+  receivedCount Int      @default(0)
+  repliedCount  Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  seedEmail     SeedEmail @relation(fields: [seedEmailId], references: [id], onDelete: Cascade)
+
+  @@unique([seedEmailId, date])
 }
