@@ -24,6 +24,7 @@ model User {
   campaigns         Campaign[]
   broadcasts        Broadcast[]
   emailDomains      EmailDomain[]
+  contactGroups     ContactGroup[]
 }
 
 model EmailAccount {
@@ -105,21 +106,68 @@ enum EmailProvider {
 
 
 model Contact {
-  id             String   @id @default(cuid())
-  userId         String
-  email          String
-  name           String
-  attributes     Json     // { role: "Student", state: "DL" }
+  id               String        @id @default(cuid())
+  userId           String
+  email            String
+  name             String
+  attributes       Json          // { role: "Student", state: "DL" }
 
+  status           ContactStatus @default(ACTIVE)
+  unsubscribeToken String?       @unique
 
-  createdAt      DateTime @default(now())
+  createdAt        DateTime      @default(now())
 
-  user           User     @relation(fields: [userId], references: [id])
-  recipients    CampaignRecipient[]
-  broadcastRecipients  BroadcastRecipient[]
+  user             User               @relation(fields: [userId], references: [id])
+  recipients       CampaignRecipient[]
+  broadcastRecipients BroadcastRecipient[]
+  groups           ContactGroupMember[]
 
   @@unique([userId, email])
   @@index([userId])
+  @@index([status])
+}
+
+enum ContactStatus {
+  ACTIVE
+  UNSUBSCRIBED
+  BOUNCED
+  COMPLAINED
+}
+
+model ContactGroup {
+  id        String      @id @default(cuid())
+  userId    String
+  name      String
+  type      GroupType
+  filters   Json?
+
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  members   ContactGroupMember[]
+
+  @@index([userId])
+  @@index([type])
+}
+
+enum GroupType {
+  STATIC
+  DYNAMIC
+}
+
+model ContactGroupMember {
+  id        String   @id @default(cuid())
+  groupId   String
+  contactId String
+  addedAt   DateTime @default(now())
+
+  group     ContactGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, contactId])
+  @@index([groupId])
+  @@index([contactId])
 }
 
 
@@ -135,6 +183,7 @@ model Broadcast {
   status          BroadcastStatus
   scheduledAt     DateTime?
   sentAt          DateTime?
+  groupIds        String[]        @default([])
 
   totalRecipients Int      @default(0)
   sentCount       Int      @default(0)
@@ -194,6 +243,7 @@ model Campaign {
   name               String
   status             CampaignStatus  // draft | active | paused | completed
   scheduledAt        DateTime?
+  groupIds           String[]        @default([])
 
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -281,6 +331,7 @@ model CampaignRecipient {
   contactId     String
 
   state         RecipientState
+  errorMessage  String?        // error message if send failed
   lastSentAt    DateTime?
   nextEligibleAt DateTime?
   stoppedAt      DateTime?
@@ -340,6 +391,8 @@ enum SuppressionSource {
   LINK
   REPLY
   MANUAL
+  BOUNCE
+  COMPLAINT
 }
 
 
@@ -444,4 +497,73 @@ model AutomationLog {
 enum AutomationTriggerType {
   ALL
   KEYWORD
+}
+
+model CampaignStepLog {
+  id          String    @id @default(cuid())
+  campaignId  String
+  contactId   String
+  stepOrder   Int
+  sentAt      DateTime  @default(now())
+  openedAt    DateTime?
+  clickedAt   DateTime?
+
+  @@unique([campaignId, contactId, stepOrder])
+  @@index([campaignId, contactId])
+}
+
+model SeedEmail {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  provider      String
+  password      String?
+  accessToken   String?
+  refreshToken  String?
+  imapHost      String?
+  imapPort      Int      @default(993)
+  isActive      Boolean  @default(true)
+  dailyLimit    Int      @default(10)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  logs          SeedEmailLog[]
+  dailyUsage    SeedEmailDailyUsage[]
+}
+
+model SeedEmailLog {
+  id              String    @id @default(cuid())
+  seedEmailId     String
+  userId          String
+  campaignId      String?
+  broadcastId     String?
+  messageId       String?
+  subject         String?
+  from            String?
+  receivedAt      DateTime  @default(now())
+  landedIn        String?
+  markedNotSpamAt DateTime?
+  repliedAt       DateTime?
+  starredAt       DateTime?
+  replyText       String?
+  error           String?
+  createdAt       DateTime  @default(now())
+
+  seedEmail       SeedEmail @relation(fields: [seedEmailId], references: [id], onDelete: Cascade)
+
+  @@index([seedEmailId])
+  @@index([userId])
+  @@index([receivedAt])
+}
+
+model SeedEmailDailyUsage {
+  id            String   @id @default(cuid())
+  seedEmailId   String
+  date          DateTime
+  receivedCount Int      @default(0)
+  repliedCount  Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  seedEmail     SeedEmail @relation(fields: [seedEmailId], references: [id], onDelete: Cascade)
+
+  @@unique([seedEmailId, date])
 }

@@ -1,0 +1,6 @@
+{
+  "esm": false,
+  "compilerOptions": {
+    "module": "commonjs"
+  }
+}

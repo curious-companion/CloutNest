@@ -1,6 +1,6 @@
 import { RedisConnection, Worker } from "bullmq";
-import { redis } from "../../lib/redis";
-import { prisma } from "../../lib/prisma";
+import { redis } from "../../../lib/redis";
+import { prisma } from "../../../lib/prisma";
 import { sendInstagramDM } from "../../services/sendInstagramDM";
 
 console.log("[WORKER] Instagram DM worker started");

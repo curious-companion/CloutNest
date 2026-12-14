@@ -10,7 +10,7 @@ import { fetchInstagramMedia } from "../services/instagram.service";
 
 const router = Router();
 
-router.get(
+router.post(
   "/oauth/start",
   requireBackendAuth,
   (req: AuthedRequest, res: Response) => {
@@ -60,7 +60,7 @@ router.get(
 );
 
 
-router.get('/connection', requireBackendAuth, async (req: AuthedRequest, res) => {
+router.post('/connection', requireBackendAuth, async (req: AuthedRequest, res) => {
   try {
     const userId = req.userId!;
     const accounts = await prisma.instagramAccount.findMany({
@@ -96,7 +96,7 @@ router.get('/connection', requireBackendAuth, async (req: AuthedRequest, res) =>
 });
 
 
-router.get('/media', requireBackendAuth, async (req: AuthedRequest, res) => {
+router.post('/media', requireBackendAuth, async (req: AuthedRequest, res) => {
   try {
     const userId = req.userId!;
     const igUserQuery = req.query.igUserId as string | undefined;

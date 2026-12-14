@@ -47,6 +47,23 @@ export const accountRepo = {
     refreshToken,
     expiryDate
   }: CreateGmailAccountInput) {
+    const existing = await prisma.emailAccount.findFirst({
+      where: { userId, fromEmail: email, provider: "GMAIL" }
+    });
+
+    if (existing) {
+      return prisma.emailAccount.update({
+        where: { id: existing.id },
+        data: {
+          accessToken,
+          refreshToken,
+          tokenExpiresAt: expiryDate,
+          isActive: true,
+          isVerified: true,
+        }
+      });
+    }
+
     return prisma.emailAccount.create({
       data: {
         userId,
@@ -60,7 +77,10 @@ export const accountRepo = {
         tokenExpiresAt: expiryDate,
 
         isVerified: true,
-        isActive: true
+        isActive: true,
+
+        dailyLimit: 50,
+        warmUpLimit: 50
       }
     })
   },
@@ -93,9 +113,32 @@ export const accountRepo = {
     })
   },
 
-  /**
-   * Mark SES custom domain as verified after AWS confirms
-   */
+  async getAllAccounts(userId: string) {
+    return prisma.emailAccount.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        provider: true,
+        senderType: true,
+        fromEmail: true,
+        fromName: true,
+        isVerified: true,
+        isActive: true,
+        dailyLimit: true,
+        warmUpLimit: true,
+        createdAt: true,
+        emailDomain: { select: { domain: true, verified: true } },
+      },
+    });
+  },
+
+  async deleteAccount(id: string, userId: string) {
+    return prisma.emailAccount.deleteMany({
+      where: { id, userId },
+    });
+  },
+
   async markSesDomainVerified(userId: string, domain: string) {
     return prisma.emailAccount.updateMany({
       where: {
@@ -110,6 +153,12 @@ export const accountRepo = {
         isVerified: true,
         isActive: true
       }
+    })
+  },
+
+  async getAccountById(accountId: string, userId: string) {
+    return prisma.emailAccount.findFirst({
+      where: { id: accountId, userId }
     })
   }
 }
